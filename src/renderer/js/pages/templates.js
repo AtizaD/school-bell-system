@@ -56,16 +56,49 @@ function download({ name, description, events }) {
   URL.revokeObjectURL(link.href);
 }
 
+const isBells = list => Array.isArray(list) && list.every(x => x && x.name && /^\d{1,2}:\d{2}(:\d{2})?$/.test(x.time));
+// Times are sorted as text, so they need two-digit hours.
+const clean = events => events.map(({ id, ...bell }) => ({ ...bell, time: bell.time.replace(/^(\d):/, '0$1:') }));
+
+async function save(templates, refresh) {
+  for (const template of templates) await window.bell.addTemplate({ ...template, useCount: 0 });
+  toast(templates.length === 1 ? `Imported “${templates[0].name}”` : `Imported ${templates.length} templates`);
+  await refresh();
+}
+
+// Accepts a one-day template, or a week timetable (one template per day).
+async function importTemplate(text, refresh) {
+  let data;
+  try {
+    data = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error('This file is not valid JSON');
+  }
+  if (isBells(data?.events) && data.events.length) {
+    return save([{ name: data.name || 'Imported template', description: data.description || '', events: clean(data.events) }], refresh);
+  }
+  const days = Object.entries(data?.schedules || {}).filter(([, list]) => isBells(list) && list.length);
+  if (!days.length) throw new Error('No bells found. Choose a template or timetable file.');
+  modal({
+    title: 'This file holds a whole week',
+    body: [
+      h('p', {}, `Save its ${days.length} day lists as templates? Your timetable stays as it is.`),
+      h('p', { class: 'muted', style: 'margin-top:8px' }, 'To replace the timetable instead, cancel and use Settings → Import.')
+    ],
+    submit: 'Save as templates',
+    onSubmit: () => save(days.map(([day, list]) => ({
+      name: `${data.name || 'Imported'} – ${title(day)}`, description: `${list.length} bells`, events: clean(list)
+    })), refresh)
+  });
+}
+
 export function renderTemplates(refresh) {
   const picker = h('input', {
     type: 'file', accept: '.json', hidden: true,
     onchange: attempt(async e => {
-      const data = JSON.parse(await e.target.files[0].text());
-      const valid = data.name && Array.isArray(data.events) && data.events.every(x => x && x.name && /^\d\d:\d\d(:\d\d)?$/.test(x.time));
-      if (!valid) throw new Error('This is not a template file');
-      await window.bell.addTemplate({ name: data.name, description: data.description || '', events: data.events, useCount: 0 });
-      toast(`Imported “${data.name}”`);
-      await refresh();
+      const file = e.target.files[0];
+      e.target.value = ''; // so the same file can be picked again
+      if (file) await importTemplate(await file.text(), refresh);
     })
   });
 
