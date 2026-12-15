@@ -2,6 +2,7 @@ const path = require('path');
 const { app, BrowserWindow, Menu, Tray, Notification, nativeImage, dialog, shell } = require('electron');
 
 const ICON = path.join(__dirname, '../renderer/assets/icons/icon.png');
+const TRAY_ICON = path.join(__dirname, '../renderer/assets/icons/tray.png');
 const REPO = 'https://github.com/AtizaD/school-bell-system';
 
 // Everything the user sees outside the page: window, tray, menu and notices.
@@ -69,7 +70,7 @@ class Shell {
   createTray() {
     if (this.tray) return;
     try {
-      this.tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+      this.tray = new Tray(nativeImage.createFromPath(TRAY_ICON).resize({ width: 16, height: 16 }));
       this.tray.setToolTip('School Bell System');
       this.tray.on('double-click', () => this.show());
       this.updateTray();
