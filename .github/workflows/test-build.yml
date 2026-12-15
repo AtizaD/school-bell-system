@@ -20,9 +20,10 @@ jobs:
       - run: npx electron-builder --win --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-      - uses: actions/upload-artifact@v4
+      # archive: false gives a direct .exe download instead of a zip
+      - uses: actions/upload-artifact@v7
         with:
-          name: windows-test-installer
+          archive: false
           path: dist/*.exe
           if-no-files-found: error
           retention-days: 30

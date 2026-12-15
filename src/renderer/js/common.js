@@ -4,7 +4,13 @@ export const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'sa
 export const title = day => day[0].toUpperCase() + day.slice(1);
 export const today = () => DAYS[(new Date().getDay() + 6) % 7];
 export const hhmm = time => time.slice(0, 5);
-export const shortName = file => file.replace(/\.(mp3|wav|m4a|ogg|aac)$/i, '');
+// "1st_-_2nd_high.mp3" reads as "1st - 2nd"; the full name stays in the tooltip.
+export const shortName = file => file
+  .replace(/\.(mp3|wav|m4a|ogg|aac)$/i, '')
+  .replace(/_+/g, ' ')
+  .replace(/ high( pitch)?$/i, '')
+  .replace(/\s+/g, ' ')
+  .trim();
 export const byTime = list => [...(list || [])].sort((a, b) => a.time.localeCompare(b.time));
 
 export const state = { data: null, page: 'today', day: today() };

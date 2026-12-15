@@ -24,6 +24,7 @@ function registerIpc(ctx) {
       health: {
         schedulerRunning: scheduler.isRunning,
         lastResult: bellPlayer.lastResult,
+        playing: bellPlayer.playing,
         missing: findMissingAudio(data.schedules, files)
       },
       version: app.getVersion()

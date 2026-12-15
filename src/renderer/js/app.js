@@ -95,6 +95,7 @@ async function showGate() {
       }
     }
   },
+  h('div', { class: 'emblem' }, icon('bell', 30)),
   h('h1', {}, 'School Bell'),
   h('p', { class: 'muted' }, setup ? 'Sign in to manage the bells. Bells ring whether or not you are signed in.' : 'Create the administrator account.'),
   field('Username', user),
@@ -115,12 +116,13 @@ function tick() {
 setInterval(tick, 1000);
 
 window.bell.onNavigate(go);
-window.bell.onSoundStop(stopPreview);
-window.bell.onSessionExpired(() => { lock(); toast('Signed out after inactivity'); });
-window.bell.onBellStarted(info => { stopPreview(); toast(`Ringing: ${info.name}`); });
-window.bell.onHealthChanged(() => {
+const refreshToday = () => {
   if (state.page === 'today' && !document.querySelector('dialog')) refresh();
-});
+};
+window.bell.onSoundStop(() => { stopPreview(); refreshToday(); });
+window.bell.onSessionExpired(() => { lock(); toast('Signed out after inactivity'); });
+window.bell.onBellStarted(info => { stopPreview(); toast(`Ringing: ${info.name}`); refreshToday(); });
+window.bell.onHealthChanged(refreshToday);
 
 let lastActivity = 0;
 for (const type of ['pointerdown', 'keydown', 'mousemove']) {
