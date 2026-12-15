@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, Tray, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, Tray, nativeImage, Notification, powerMonitor, powerSaveBlocker } = require('electron');
 
 // Optional auto-updater - gracefully handle if not available
 let autoUpdater = null;
@@ -20,6 +20,9 @@ const DataManager = require('./data-manager');
 const AudioPlayer = require('./audio-player');
 const Scheduler = require('./scheduler');
 const AuthManager = require('./auth-manager');
+const BellPlayer = require('./bell-player');
+const AudioWindowEngine = require('./audio-window');
+const { findMissingAudio } = require('./schedule-utils');
 
 // Disable hardware acceleration for better compatibility
 app.disableHardwareAcceleration();
@@ -160,8 +163,13 @@ class SchoolBellApp {
     await this.audioPlayer.init();
 
     // Scheduler
-    this.scheduler = new Scheduler(this.dataManager, this.audioPlayer);
-    await this.scheduler.init();
+    this.audioEngine = new AudioWindowEngine();
+    this.bellPlayer = new BellPlayer(this.dataManager, this.audioEngine, {
+      onStart: (event) => this.sendToMain('bell-started', { name: event.name }),
+      onResult: (result) => this.handleBellResult(result)
+    });
+    // Started once the app is ready, because playback needs a window.
+    this.scheduler = new Scheduler(this.dataManager, this.bellPlayer);
 
     console.log('✅ All modules initialized');
   }
@@ -182,6 +190,13 @@ class SchoolBellApp {
       // Setup application menu
       this.createAppMenu();
       
+      // Keep the computer awake and start ringing
+      powerSaveBlocker.start('prevent-app-suspension');
+      await this.audioEngine.ensureWindow();
+      await this.scheduler.init();
+      powerMonitor.on('resume', () => this.scheduler.tick());
+      await this.reportMissingAudio();
+      
       // Setup auto-launch
       await this.setupAutoLaunch();
       
@@ -196,7 +211,7 @@ class SchoolBellApp {
 
     app.on('activate', () => {
       // macOS: Re-create window when dock icon is clicked
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (!this.mainWindow) {
         this.createMainWindow();
       }
     });
@@ -331,7 +346,7 @@ class SchoolBellApp {
         label: '🎵 Stop All Audio',
         click: async () => {
           try {
-            await this.audioPlayer.stop();
+            await this.stopEverything();
             this.showTrayNotification('Audio Stopped', 'All audio playback stopped');
           } catch (error) {
             console.error('Failed to stop audio:', error);
@@ -1038,6 +1053,7 @@ class SchoolBellApp {
 
       if (this.scheduler) {
         this.scheduler.stop();
+        await this.bellPlayer.stop();
       }
 
       if (this.authManager) {
@@ -1123,6 +1139,42 @@ class SchoolBellApp {
   }
 
   /**
+   * Bell health
+   */
+  sendToMain(channel, payload) {
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send(channel, payload);
+    }
+  }
+
+  async stopEverything() {
+    await this.bellPlayer.stop();
+    await this.audioPlayer.stop();
+  }
+
+  handleBellResult(result) {
+    if (!result.ok) this.showTrayNotification('Bell failed', result.message);
+    this.sendToMain('bell-health-changed');
+  }
+
+  async getBellHealth() {
+    const files = await this.audioPlayer.getAvailableAudioFiles();
+    return {
+      missing: findMissingAudio(this.dataManager.getAllSchedules(), files),
+      lastResult: this.bellPlayer.lastResult,
+      schedulerRunning: this.scheduler.isRunning
+    };
+  }
+
+  async reportMissingAudio() {
+    const { missing } = await this.getBellHealth();
+    if (!missing.length) return;
+    const names = missing.map(m => m.file).join(', ');
+    this.dataManager.logActivitySafe('audio_missing', `Missing audio files: ${names}`);
+    this.showTrayNotification('Missing bell audio', `${missing.length} file(s) used by bells are not in the library`);
+  }
+
+  /**
    * Data management
    */
   async exportData() {
@@ -1132,30 +1184,21 @@ class SchoolBellApp {
       const result = await dialog.showSaveDialog(this.mainWindow, {
         title: 'Export School Bell Data',
         defaultPath: `school-bell-backup-${new Date().toISOString().split('T')[0]}.json`,
-        filters: [
-          { name: 'JSON Files', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] }
-        ]
+        filters: [{ name: 'JSON Files', extensions: ['json'] }]
       });
+      if (result.canceled || !result.filePath) return;
 
-      if (!result.canceled && result.filePath) {
-        const data = await this.dataManager.exportData();
-        await fs.writeFile(result.filePath, data);
-        
-        dialog.showMessageBox(this.mainWindow, {
-          type: 'info',
-          title: 'Export Successful',
-          message: 'Data exported successfully!',
-          detail: `Data saved to: ${result.filePath}`
-        });
-
-        this.dataManager.logActivitySafe('data_exported', `Data exported to ${result.filePath}`);
-      }
+      await fs.writeFile(result.filePath, await this.dataManager.exportData());
+      this.dataManager.logActivitySafe('data_exported', `Data exported to ${result.filePath}`);
+      await dialog.showMessageBox(this.mainWindow, {
+        type: 'info',
+        title: 'Export Successful',
+        message: 'Data exported successfully!',
+        detail: `Data saved to: ${result.filePath}`
+      });
     } catch (error) {
       console.error('Export failed:', error);
-      if (!this.mainWindow?.isDestroyed()) {
-        dialog.showErrorBox('Export Failed', `Failed to export data: ${error.message}`);
-      }
+      dialog.showErrorBox('Export Failed', `Failed to export data: ${error.message}`);
     }
   }
 
@@ -1164,44 +1207,50 @@ class SchoolBellApp {
       if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
 
       const result = await dialog.showOpenDialog(this.mainWindow, {
-        title: 'Import School Bell Data',
-        filters: [
-          { name: 'JSON Files', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] }
-        ],
+        title: 'Import Schedule or Backup',
+        filters: [{ name: 'JSON Files', extensions: ['json'] }],
         properties: ['openFile']
       });
+      if (result.canceled || !result.filePaths.length) return;
 
-      if (!result.canceled && result.filePaths.length > 0) {
-        const confirmResult = await dialog.showMessageBox(this.mainWindow, {
-          type: 'warning',
-          title: 'Confirm Import',
-          message: 'This will replace all current data!',
-          detail: 'Are you sure? This action cannot be undone.',
-          buttons: ['Cancel', 'Import'],
-          defaultId: 0
-        });
+      const text = await fs.readFile(result.filePaths[0], 'utf8');
+      const plan = this.dataManager.previewImport(text);
+      const missing = findMissingAudio(plan.data.schedules, await this.audioPlayer.getAvailableAudioFiles());
 
-        if (confirmResult.response === 1) {
-          const data = await fs.readFile(result.filePaths[0], 'utf8');
-          await this.dataManager.importData(data);
-          
-          dialog.showMessageBox(this.mainWindow, {
-            type: 'info',
-            title: 'Import Successful',
-            message: 'Data imported successfully!',
-            detail: 'The application will reload.'
-          });
-
-          await this.scheduler.reloadSchedules();
-          this.mainWindow.reload();
-        }
+      const lines = [plan.kind === 'schedules'
+        ? 'Only the schedules are replaced. Settings, templates, audio and logs are kept.'
+        : 'This is a full backup: schedules, settings and templates are replaced.'];
+      lines.push('The current data is backed up first.');
+      if (plan.unused.length) lines.push(`These lists never ring: ${plan.unused.join(', ')}.`);
+      if (missing.length) {
+        lines.push('', `${missing.length} audio file(s) are missing, so those bells will be silent:`);
+        lines.push(...missing.slice(0, 10).map(m => `• ${m.file}`));
+        if (missing.length > 10) lines.push(`…and ${missing.length - 10} more`);
       }
+
+      const confirm = await dialog.showMessageBox(this.mainWindow, {
+        type: missing.length ? 'warning' : 'question',
+        title: 'Confirm Import',
+        message: `Import ${plan.bells} bells?`,
+        detail: lines.join('\n'),
+        buttons: ['Cancel', 'Import'],
+        defaultId: 0,
+        cancelId: 0
+      });
+      if (confirm.response !== 1) return;
+
+      const done = await this.dataManager.importData(text);
+      await this.scheduler.reloadSchedules();
+      await dialog.showMessageBox(this.mainWindow, {
+        type: 'info',
+        title: 'Import Successful',
+        message: `${done.bells} bells imported`,
+        detail: `Previous data saved to:\n${done.backup}`
+      });
+      this.mainWindow.reload();
     } catch (error) {
       console.error('Import failed:', error);
-      if (!this.mainWindow?.isDestroyed()) {
-        dialog.showErrorBox('Import Failed', `Failed to import data: ${error.message}`);
-      }
+      dialog.showErrorBox('Import Failed', error.message);
     }
   }
 
@@ -1226,21 +1275,15 @@ class SchoolBellApp {
     });
 
     ipcMain.handle('schedule-add-event', async (event, day, eventData) => {
-      const result = await this.dataManager.addScheduleEvent(day, eventData);
-      await this.scheduler.addEvent(day, result);
-      return result;
+      return await this.dataManager.addScheduleEvent(day, eventData);
     });
 
     ipcMain.handle('schedule-update-event', async (event, day, eventId, updates) => {
-      const result = await this.dataManager.updateScheduleEvent(day, eventId, updates);
-      await this.scheduler.updateEvent(day, eventId, result);
-      return result;
+      return await this.dataManager.updateScheduleEvent(day, eventId, updates);
     });
 
     ipcMain.handle('schedule-delete-event', async (event, day, eventId) => {
-      const result = await this.dataManager.deleteScheduleEvent(day, eventId);
-      this.scheduler.removeEvent(day, eventId);
-      return result;
+      return await this.dataManager.deleteScheduleEvent(day, eventId);
     });
 
     // Audio operations
@@ -1430,6 +1473,7 @@ class SchoolBellApp {
     ipcMain.handle('settings-update', async (event, updates) => {
       const result = await this.dataManager.updateSettings(updates);
       this.audioPlayer.updateSettings(updates);
+      if (updates.volume !== undefined) this.audioEngine.setVolume(updates.volume);
       return result;
     });
 
@@ -1461,11 +1505,13 @@ class SchoolBellApp {
     });
 
     ipcMain.handle('audio-stop-all', async () => {
-      return await this.audioPlayer.stop();
+      await this.stopEverything();
+      return { success: true };
     });
 
     ipcMain.handle('audio-set-volume', async (event, volume) => {
       await this.audioPlayer.setVolume(volume);
+      this.audioEngine.setVolume(this.audioPlayer.getVolume());
       await this.dataManager.updateSettings({ volume: volume });
       return this.audioPlayer.getVolume();
     });
@@ -1526,12 +1572,10 @@ class SchoolBellApp {
       }
     });
 
-    ipcMain.handle('audio-play-scheduled', async (event, eventData) => {
-      // This handler triggers HTML5 audio playback in the renderer process
-      // Send event to renderer to play the scheduled audio using HTML5
-      this.mainWindow.webContents.send('scheduled-audio', eventData);
-      return { success: true };
-    });
+    // Bell health and data files
+    ipcMain.handle('bell-health', () => this.getBellHealth());
+    ipcMain.handle('data-import', () => this.importData());
+    ipcMain.handle('data-export', () => this.exportData());
 
     // Scheduler operations
     ipcMain.handle('scheduler-get-status', async () => {

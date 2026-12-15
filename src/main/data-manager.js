@@ -1,12 +1,17 @@
 const fs = require('fs').promises;
 const path = require('path');
 const { app } = require('electron');
+const { ensureEventIds } = require('./schedule-utils');
+const { planImport } = require('./importer');
+const { writeBackup, hasBackupToday } = require('./backups');
 
 class DataManager {
   constructor() {
     this.dataPath = path.join(app.getPath('userData'), 'school-bell-data.json');
     this.backupPath = path.join(app.getPath('userData'), 'school-bell-backup.json');
     this.data = null;
+    this.backupFolder = path.join(app.getPath('userData'), 'backups');
+    this.saveQueue = Promise.resolve();
     
     this.defaultData = {
       schedules: {
@@ -48,43 +53,37 @@ class DataManager {
   }
 
   async loadData() {
-    try {
-      const dataExists = await this.fileExists(this.dataPath);
-      
-      if (dataExists) {
-        const rawData = await fs.readFile(this.dataPath, 'utf8');
-        this.data = JSON.parse(rawData);
-        this.data = this.validateAndMigrateData(this.data);
-      } else {
-        this.data = { ...this.defaultData };
-        await this.saveData();
-      }
-      
-      return this.data;
-    } catch (error) {
-      if (await this.recoverFromBackup()) {
-        return this.data;
-      }
-      
-      this.data = { ...this.defaultData };
+    const fresh = () => JSON.parse(JSON.stringify(this.defaultData));
+    if (!(await this.fileExists(this.dataPath))) {
+      this.data = fresh();
+      await this.saveData();
       return this.data;
     }
+    try {
+      this.data = this.validateAndMigrateData(JSON.parse(await fs.readFile(this.dataPath, 'utf8')));
+    } catch (error) {
+      // Keep the damaged file for inspection before anything overwrites it.
+      await fs.copyFile(this.dataPath, `${this.dataPath}.damaged`).catch(() => {});
+      if (!(await this.recoverFromBackup())) this.data = fresh();
+      return this.data;
+    }
+    if (!(await hasBackupToday(this.backupFolder, 'daily'))) {
+      await writeBackup(this.backupFolder, 'daily', JSON.stringify(this.data, null, 2), 14).catch(() => {});
+    }
+    if (ensureEventIds(this.data.schedules)) await this.saveData();
+    return this.data;
   }
 
-  async saveData() {
-    try {
+  // Saves run one after another; they share the same temporary file.
+  saveData() {
+    const save = this.saveQueue.then(async () => {
       this.data.metadata.lastModified = new Date().toISOString();
-      
-      if (await this.fileExists(this.dataPath)) {
-        await this.createBackupSafely();
-      }
-      
+      await this.createBackupSafely();
       await this.writeDataSafely();
       return true;
-      
-    } catch (error) {
-      throw error;
-    }
+    });
+    this.saveQueue = save.catch(() => {});
+    return save;
   }
 
   async writeDataSafely() {
@@ -128,11 +127,6 @@ class DataManager {
   async atomicRenameWithRetry(tempPath, finalPath, maxRetries = 3) {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        if (await this.fileExists(finalPath)) {
-          await fs.unlink(finalPath);
-          await new Promise(resolve => setTimeout(resolve, 50));
-        }
-        
         await fs.rename(tempPath, finalPath);
         return;
         
@@ -213,7 +207,7 @@ class DataManager {
   async addScheduleEvent(day, event) {
     const schedules = this.getData('schedules');
     
-    if (!event.id) {
+    if (!event.id || (schedules[day] || []).some(e => e.id === event.id)) {
       event.id = this.generateId();
     }
     
@@ -520,17 +514,24 @@ class DataManager {
   
   async recoverFromBackup() {
     try {
-      if (await this.fileExists(this.backupPath)) {
-        const backupData = await fs.readFile(this.backupPath, 'utf8');
-        this.data = JSON.parse(backupData);
-        await this.saveData();
-        this.logActivitySafe('data_recovered', 'Data recovered from backup file');
-        return true;
-      }
+      const data = JSON.parse(await fs.readFile(this.backupPath, 'utf8'));
+      this.data = this.validateAndMigrateData(data);
+      ensureEventIds(this.data.schedules);
+      await fs.copyFile(this.backupPath, this.dataPath);
+      this.logActivitySafe('data_recovered', 'Data recovered from backup file');
+      return true;
     } catch (error) {
-      // Silent recovery failure
+      return false;
     }
-    return false;
+  }
+
+  getFiredBells() {
+    return this.data.firedBells || [];
+  }
+
+  markBellsFired(keys) {
+    this.data.firedBells = [...this.getFiredBells(), ...keys].slice(-50);
+    this.saveData().catch(() => {});
   }
   
   validateAndMigrateData(data) {
@@ -556,16 +557,18 @@ class DataManager {
     return JSON.stringify(this.data, null, 2);
   }
   
+  previewImport(jsonData) {
+    return planImport(this.data, jsonData);
+  }
+
   async importData(jsonData) {
-    try {
-      const importedData = JSON.parse(jsonData);
-      this.data = this.validateAndMigrateData(importedData);
-      await this.saveData();
-      this.logActivitySafe('data_imported', 'Data imported from external source');
-      return true;
-    } catch (error) {
-      throw error;
-    }
+    const plan = planImport(this.data, jsonData);
+    // No backup, no import.
+    const backup = await writeBackup(this.backupFolder, 'before-import', JSON.stringify(this.data, null, 2), 20);
+    this.data = plan.data;
+    this.logActivitySafe('data_imported', `Imported ${plan.bells} bells (${plan.kind})`);
+    await this.saveData();
+    return { ...plan, backup };
   }
 
   /**

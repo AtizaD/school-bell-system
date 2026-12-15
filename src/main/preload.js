@@ -37,7 +37,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   testSystemAudio: () => ipcRenderer.invoke('audio-test-system'),
   getAudioFileUrl: (filename) => ipcRenderer.invoke('audio-get-file-url', filename),
   getAudioFilePath: (filename) => ipcRenderer.invoke('audio-get-file-path', filename),
-  playScheduledAudio: (eventData) => ipcRenderer.invoke('audio-play-scheduled', eventData),
+  getBellHealth: () => ipcRenderer.invoke('bell-health'),
+  importData: () => ipcRenderer.invoke('data-import'),
+  exportData: () => ipcRenderer.invoke('data-export'),
   
   getSchedulerStatus: () => ipcRenderer.invoke('scheduler-get-status'),
   testEvent: (day, eventData) => ipcRenderer.invoke('scheduler-test-event', day, eventData),
@@ -88,12 +90,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.removeAllListeners('audio-notification');
   },
 
-  onScheduledAudio: (callback) => {
-    ipcRenderer.on('scheduled-audio', callback);
+  onBellStarted: (callback) => {
+    ipcRenderer.on('bell-started', (event, info) => callback(info));
   },
   
-  removeScheduledAudioListener: () => {
-    ipcRenderer.removeAllListeners('scheduled-audio');
+  onBellHealthChanged: (callback) => {
+    ipcRenderer.on('bell-health-changed', () => callback());
   },
   
   // Session management
@@ -119,8 +121,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   }
 });
 
-// Note: Scheduled audio listener is set up in DOMContentLoaded with delay
-
 window.addEventListener('DOMContentLoaded', () => {
   if (window.electronAPI && window.electronAPI.onAudioNotification) {
     window.electronAPI.onAudioNotification((event, notification) => {
@@ -137,8 +137,6 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-
-  // Note: Scheduled audio listener is now set up in app.js after full initialization
 
 });
 

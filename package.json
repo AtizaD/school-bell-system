@@ -39,15 +39,15 @@
     "postinstall": "electron-builder install-app-deps",
     "release": "electron-builder --publish=always",
     "release:patch": "node scripts/release.js patch",
-    "release:minor": "node scripts/release.js minor", 
+    "release:minor": "node scripts/release.js minor",
     "release:major": "node scripts/release.js major",
-    "clean": "rimraf dist node_modules package-lock.json && npm install"
+    "clean": "rimraf dist node_modules package-lock.json && npm install",
+    "test": "node --test"
   },
   "dependencies": {
     "auto-launch": "^5.0.6",
     "bcryptjs": "^3.0.2",
     "electron-updater": "^6.1.7",
-    "node-cron": "^4.1.1",
     "node-machine-id": "^1.1.12"
   },
   "devDependencies": {
@@ -79,7 +79,7 @@
         ]
       },
       {
-        "from": "build/tray-icon.png", 
+        "from": "build/tray-icon.png",
         "to": "tray-icon.png"
       }
     ],

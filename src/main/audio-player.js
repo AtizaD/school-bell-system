@@ -109,7 +109,7 @@ class AudioPlayer {
         '-Command',
         `
         $sound = New-Object System.Media.SoundPlayer;
-        $sound.SoundLocation = '${filePath}';
+        $sound.SoundLocation = '${filePath.replace(/'/g, "''")}';
         $sound.PlaySync();
         `
       ], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -163,7 +163,7 @@ class AudioPlayer {
           Add-Type -AssemblyName PresentationCore;
           $mediaPlayer = New-Object System.Windows.Media.MediaPlayer;
           $mediaPlayer.Volume = ${volume / 100};
-          $mediaPlayer.Open([System.Uri]::new('${filePath.replace(/\\/g, '/')}'));
+          $mediaPlayer.Open([System.Uri]::new('${filePath.replace(/\\/g, '/').replace(/'/g, "''")}'));
           $mediaPlayer.Play();
           Start-Sleep -Seconds 1;
           while($mediaPlayer.NaturalDuration.HasTimeSpan -eq $false) { 

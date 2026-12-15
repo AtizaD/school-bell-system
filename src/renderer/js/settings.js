@@ -544,56 +544,14 @@ function extendAppWithSettingsMethods(app) {
    * Handle export data
    */
   app.handleExportData = async function() {
-    try {
-      const result = await window.electronAPI.showSaveDialog({
-        title: 'Export School Bell Data',
-        defaultPath: `school-bell-backup-${new Date().toISOString().split('T')[0]}.json`,
-        filters: [
-          { name: 'JSON Files', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] }
-        ]
-      });
-      
-      if (!result.canceled && result.filePath) {
-        // The main process handles the actual export
-        this.showNotification('Data export started...', 'info');
-        console.log('Data export initiated');
-      }
-      
-    } catch (error) {
-      console.error('Failed to export data:', error);
-      this.showNotification('Failed to export data', 'error');
-    }
+    await window.electronAPI.exportData();
   };
 
   /**
-   * Handle import data
+   * Handle import data (the main process shows the dialogs)
    */
   app.handleImportData = async function() {
-    try {
-      const confirmed = confirm('This will replace all current data! Are you sure you want to continue?');
-      if (!confirmed) return;
-      
-      const result = await window.electronAPI.showOpenDialog({
-        title: 'Import School Bell Data',
-        filters: [
-          { name: 'JSON Files', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] }
-        ],
-        properties: ['openFile']
-      });
-      
-      if (!result.canceled && result.filePaths.length > 0) {
-        this.showNotification('Data import started...', 'info');
-        console.log('Data import initiated');
-        
-        // The main process handles the actual import and will reload the window
-      }
-      
-    } catch (error) {
-      console.error('Failed to import data:', error);
-      this.showNotification('Failed to import data', 'error');
-    }
+    await window.electronAPI.importData();
   };
 
   /**

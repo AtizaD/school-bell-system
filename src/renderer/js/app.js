@@ -1966,37 +1966,3 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
-
-
-// Set up scheduled audio listener now that everything is ready
-setTimeout(() => {
-  if (window.electronAPI && window.electronAPI.onScheduledAudio) {
-    
-    window.electronAPI.onScheduledAudio(async (event, eventData) => {
-      try {
-        
-        if (window.html5AudioPlayer && eventData.audioSequence) {
-          if (window.app && window.app.showNotification) {
-            window.app.showNotification(`Playing scheduled event: ${eventData.name}`, 'info');
-          }
-          
-          await window.html5AudioPlayer.playAudioSequence(eventData.audioSequence);
-          
-          if (window.app && window.app.showNotification) {
-            window.app.showNotification(`Completed scheduled event: ${eventData.name}`, 'success');
-          }
-        } else {
-          console.warn('❌ HTML5 audio player not available or no audio sequence');
-        }
-      } catch (error) {
-        console.error('❌ Scheduled audio playbook failed:', error);
-        if (window.app && window.app.showNotification) {
-          window.app.showNotification(`Scheduled audio failed: ${error.message}`, 'error');
-        }
-      }
-    });
-    
-  } else {
-    console.warn('⚠️ electronAPI not available in app.js setup');
-  }
-}, 500); // Wait 500ms after app loads
