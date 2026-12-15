@@ -13,7 +13,7 @@ function countdown(date) {
   const m = Math.floor(s / 60); s -= m * 60;
   if (d) return `${d}d ${hrs}h`;
   const pad = n => String(n).padStart(2, '0');
-  return hrs ? `${hrs}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  return hrs ? `${hrs}h ${pad(m)}m` : `${m}:${pad(s)}`; // short enough to fit the ring
 }
 
 const svg = (tag, attrs) => {

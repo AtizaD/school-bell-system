@@ -31,6 +31,9 @@ class Shell {
       minHeight: 640,
       show: false,
       backgroundColor: '#f4f3ee',
+      // Our own title bar; Windows still draws its minimise, maximise and close buttons over it.
+      titleBarStyle: 'hidden',
+      ...(process.platform !== 'darwin' && { titleBarOverlay: { color: '#1f4d3a', symbolColor: '#e9f0ea', height: 40 } }),
       icon: nativeImage.createFromPath(ICON),
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
@@ -39,6 +42,7 @@ class Shell {
         sandbox: false
       }
     });
+    this.window.setMenuBarVisibility(false); // shortcuts still work
     this.window.loadFile(path.join(__dirname, '../renderer/index.html'));
     this.window.once('ready-to-show', () => this.window.show());
     // Closing only hides: bells keep ringing from the tray.
@@ -110,6 +114,11 @@ class Shell {
     await this.autoLauncher[enable ? 'enable' : 'disable']();
     this.startsWithSystem = enable;
     this.createMenu();
+  }
+
+  popupMenu(label, x, y) {
+    const item = Menu.getApplicationMenu()?.items.find(i => i.label === label);
+    item?.submenu.popup({ window: this.getWindow(), x: Math.round(x), y: Math.round(y) });
   }
 
   createMenu() {

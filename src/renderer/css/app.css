@@ -11,16 +11,22 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em
 h1 { font-size: 28px; } h2 { font-size: 17px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
-#root { height: 100%; }
+#titlebar { display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 150px 0 14px; background: var(--green); color: #e9f0ea; -webkit-app-region: drag; user-select: none; }
+#titlebar img { width: 18px; height: 18px; }
+#titlebar .app-title { font-weight: 600; margin: 0 16px 0 10px; white-space: nowrap; }
+#titlebar button { -webkit-app-region: no-drag; border: 0; background: none; color: #d5e2da; padding: 4px 11px; border-radius: 6px; cursor: pointer; }
+#titlebar button:hover { background: rgba(255,255,255,.12); color: #fff; }
+body.darwin #titlebar { padding: 0 14px 0 84px; }
+#root { height: calc(100% - 40px); }
 .muted { color: var(--muted); }
 
 .layout { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
-.side { background: linear-gradient(180deg, #1f4d3a, #163a2b); color: #e9f0ea; display: flex; flex-direction: column; padding: 20px 12px; gap: 4px; }
-.brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 17px; padding: 0 10px 20px; }
-.brand svg { color: #f0c466; }
-.nav { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: #c3d3c9; cursor: pointer; text-align: left; }
+.side { background: var(--green); color: #e9f0ea; display: flex; flex-direction: column; padding: 14px 10px; gap: 2px; min-height: 0; }
+.nav { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 14px; border: 0; border-radius: 8px; background: none; color: #c3d3c9; cursor: pointer; text-align: left; }
 .nav:hover { background: rgba(255,255,255,.07); color: #fff; }
-.nav[aria-current="page"] { background: #f4f3ee; color: var(--green); font-weight: 600; }
+.nav[aria-current="page"] { background: rgba(255,255,255,.13); color: #fff; font-weight: 600; }
+.nav[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: #f0c466; }
+.nav[aria-current="page"] svg { color: #f0c466; }
 .side .grow { flex: 1; }
 .clock { padding: 10px 12px; font-variant-numeric: tabular-nums; }
 .clock strong { display: block; font-size: 24px; font-weight: 600; color: #fff; }

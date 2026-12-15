@@ -54,7 +54,6 @@ function showApp() {
     h('button', { type: 'button', class: 'nav', 'data-page': key, onclick: () => go(key) }, icon(key), label));
   root.replaceChildren(h('div', { class: 'layout' },
     h('nav', { class: 'side' },
-      h('div', { class: 'brand' }, icon('bell', 24), 'School Bell'),
       nav,
       h('div', { class: 'grow' }),
       h('div', { class: 'clock' }, h('strong', { id: 'time' }), h('span', { id: 'date' })),
@@ -143,5 +142,13 @@ document.addEventListener('keydown', event => {
     editBell(state.day, null, refresh);
   }
 });
+
+document.body.classList.add(window.bell.platform);
+for (const el of document.querySelectorAll('#titlebar button')) {
+  el.addEventListener('click', () => {
+    const { left, bottom } = el.getBoundingClientRect();
+    window.bell.menu(el.textContent, left, bottom);
+  });
+}
 
 showGate();
