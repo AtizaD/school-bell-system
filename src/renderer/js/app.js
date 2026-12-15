@@ -121,7 +121,12 @@ const refreshToday = () => {
 };
 window.bell.onSoundStop(() => { stopPreview(); refreshToday(); });
 window.bell.onSessionExpired(() => { lock(); toast('Signed out after inactivity'); });
-window.bell.onBellStarted(info => { stopPreview(); toast(`Ringing: ${info.name}`); refreshToday(); });
+window.bell.onBellStarted(info => {
+  stopPreview();
+  // Today has its own "Ringing now" bar.
+  if (state.page !== 'today') toast(`Ringing: ${info.name}`);
+  refreshToday();
+});
 window.bell.onHealthChanged(refreshToday);
 
 let lastActivity = 0;

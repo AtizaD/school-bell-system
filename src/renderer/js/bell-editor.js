@@ -73,6 +73,5 @@ export function editBell(day, bell, refresh) {
 
 export const ringNow = attempt(async (day, bell) => {
   stopPreview();
-  const result = await window.bell.ringBell(day, bell);
-  toast(result.message);
+  await window.bell.ringBell(day, bell); // the bell itself announces that it started
 });
