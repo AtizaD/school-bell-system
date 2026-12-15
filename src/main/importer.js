@@ -1,4 +1,4 @@
-const { DAYS, ensureEventIds, validateSchedules } = require('./schedule-utils');
+const { DAYS, ensureEventIds, normalizeTemplate, validateSchedules } = require('./schedule-utils');
 
 // Decides what a JSON file is and returns the data that should result from importing it.
 function planImport(current, jsonText) {
@@ -24,7 +24,7 @@ function planImport(current, jsonText) {
     : {
         ...current,
         schedules,
-        templates: incoming.templates || current.templates,
+        templates: Array.isArray(incoming.templates) ? incoming.templates.filter(Boolean).map(normalizeTemplate) : current.templates,
         audioFiles: incoming.audioFiles || current.audioFiles,
         logs: current.logs,
         // The audio folder belongs to this computer, not to the file.

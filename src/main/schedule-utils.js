@@ -27,6 +27,16 @@ function ensureEventIds(schedules) {
   return changed;
 }
 
+// Every template ends up with either `week` or `events`, whatever saved it.
+function normalizeTemplate(template) {
+  const bells = list => (Array.isArray(list) ? list.filter(b => b && b.name && parseTime(b.time)) : []);
+  const { schedules, events, week, ...rest } = template || {};
+  const source = week || schedules;
+  const days = DAYS.map(day => [day, bells(source?.[day])]).filter(([, list]) => list.length);
+  const base = { ...rest, id: rest.id || newId(), name: rest.name || 'Unnamed template' };
+  return days.length ? { ...base, week: Object.fromEntries(days) } : { ...base, events: bells(events) };
+}
+
 function validateSchedules(schedules) {
   if (!schedules || typeof schedules !== 'object' || Array.isArray(schedules)) {
     return ['The file has no schedules.'];
@@ -68,4 +78,4 @@ function findMissingAudio(schedules, availableFiles) {
   return [...missing].map(([file, bells]) => ({ file, bells }));
 }
 
-module.exports = { DAYS, newId, parseTime, ensureEventIds, validateSchedules, findMissingAudio };
+module.exports = { DAYS, newId, parseTime, ensureEventIds, normalizeTemplate, validateSchedules, findMissingAudio };

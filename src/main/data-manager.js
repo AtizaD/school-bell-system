@@ -1,7 +1,7 @@
 const fs = require('fs').promises;
 const path = require('path');
 const { app } = require('electron');
-const { ensureEventIds } = require('./schedule-utils');
+const { ensureEventIds, normalizeTemplate } = require('./schedule-utils');
 const { planImport } = require('./importer');
 const { writeBackup, hasBackupToday } = require('./backups');
 
@@ -484,6 +484,8 @@ class DataManager {
     });
     
     validatedData.settings = { ...this.defaultData.settings, ...data.settings };
+    
+    validatedData.templates = (validatedData.templates || []).filter(Boolean).map(normalizeTemplate);
     
     if (!validatedData.metadata) {
       validatedData.metadata = this.defaultData.metadata;

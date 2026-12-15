@@ -2,13 +2,13 @@ import { h, button, iconButton, empty, modal, field, check, confirmBox, toast, a
 import { DAYS, title, state, hhmm, byTime } from '../common.js';
 
 const daysOf = t => DAYS.filter(d => t.week?.[d]?.length);
-const bellCount = t => t.week ? daysOf(t).reduce((n, d) => n + t.week[d].length, 0) : t.events.length;
+const bellCount = t => t.week ? daysOf(t).reduce((n, d) => n + t.week[d].length, 0) : (t.events || []).length;
 const kind = t => t.week ? `Week · ${daysOf(t).length} days` : 'One day';
 
 const rows = events => byTime(events).map(e => h('div', { class: 'kv' }, h('strong', {}, hhmm(e.time)), h('span', {}, e.name)));
 const summary = t => t.week
   ? daysOf(t).map(d => h('details', {}, h('summary', {}, `${title(d)} (${t.week[d].length})`), rows(t.week[d])))
-  : rows(t.events);
+  : rows(t.events || []);
 
 export function applyTemplate(id, refresh) {
   const templates = state.data.templates;

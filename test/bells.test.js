@@ -211,3 +211,14 @@ test('a week template restores each day its own bells and leaves other days alon
   assert.strictEqual(await dm.applyTemplate('w', ['monday', 'tuesday', 'friday'], { replace: true }), 2);
   assert.deepStrictEqual(['monday', 'tuesday', 'friday'].map(d => dm.data.schedules[d][0].name), ['mon', 'tue', 'stays']);
 });
+
+test('templates saved in other shapes are repaired on load', async () => {
+  const dm = new DataManager();
+  const old = [{ id: 'a', name: 'Old week', schedules: { monday: [bell('06:00:00', 'm')] } }, { id: 'b', name: 'Empty' }, null];
+  fs.writeFileSync(dm.dataPath, JSON.stringify({ schedules: week({}), templates: old, metadata: {} }));
+  await dm.loadData();
+  assert.strictEqual(dm.data.templates.length, 2);
+  assert.strictEqual(dm.data.templates[0].week.monday[0].name, 'm');
+  assert.deepStrictEqual(dm.data.templates[1].events, []);
+  assert.strictEqual(await dm.applyTemplate('a', ['monday']), 1);
+});
