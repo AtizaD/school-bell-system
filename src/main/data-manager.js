@@ -349,8 +349,13 @@ class DataManager {
     if (!template) throw new Error('Template not found');
     const schedules = this.getData('schedules');
     const now = new Date().toISOString();
+    let count = 0;
     for (const day of days) {
-      const added = (template.events || []).map(event => ({
+      // A week template has its own list per day; a day template is the same everywhere.
+      const events = template.week ? template.week[day] : template.events || [];
+      if (!events) continue;
+      count += events.length;
+      const added = events.map(event => ({
         ...event,
         id: this.generateId(),
         enabled: enable ? true : event.enabled !== false,
@@ -364,7 +369,7 @@ class DataManager {
     template.lastUsed = now;
     this.logActivitySafe('template_applied', `Applied "${template.name}" to ${days.join(', ')}`);
     await this.saveData();
-    return (template.events || []).length;
+    return count;
   }
 
   // Clears schedules, templates, logs and settings. Audio files stay; a backup is written first.

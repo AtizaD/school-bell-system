@@ -1,15 +1,34 @@
 import { h, button, iconButton, empty, modal, field, check, confirmBox, toast, attempt } from '../ui.js';
 import { DAYS, title, state, hhmm, byTime } from '../common.js';
 
-const summary = events => byTime(events).map(e => h('div', { class: 'kv' }, h('strong', {}, hhmm(e.time)), h('span', {}, e.name)));
+const daysOf = t => DAYS.filter(d => t.week?.[d]?.length);
+const bellCount = t => t.week ? daysOf(t).reduce((n, d) => n + t.week[d].length, 0) : t.events.length;
+const kind = t => t.week ? `Week · ${daysOf(t).length} days` : 'One day';
+
+const rows = events => byTime(events).map(e => h('div', { class: 'kv' }, h('strong', {}, hhmm(e.time)), h('span', {}, e.name)));
+const summary = t => t.week
+  ? daysOf(t).map(d => h('details', {}, h('summary', {}, `${title(d)} (${t.week[d].length})`), rows(t.week[d])))
+  : rows(t.events);
 
 export function applyTemplate(id, refresh) {
   const templates = state.data.templates;
   if (!templates.length) return toast('Create a template first', true);
-  const pick = h('select', {}, templates.map(t => h('option', { value: t.id, selected: t.id === id }, `${t.name} (${t.events.length} bells)`)));
-  const boxes = DAYS.map(d => h('input', { type: 'checkbox', value: d, checked: !id && d === state.day }));
+  const pick = h('select', {}, templates.map(t => h('option', { value: t.id, selected: t.id === id }, `${t.name} (${bellCount(t)} bells)`)));
+  const boxes = DAYS.map(d => h('input', { type: 'checkbox', value: d }));
   const replace = h('input', { type: 'checkbox' });
   const enable = h('input', { type: 'checkbox', checked: true });
+  // A week template covers its own days and normally replaces them.
+  const preset = () => {
+    const template = templates.find(t => t.id === pick.value);
+    const covered = template.week ? daysOf(template) : null;
+    boxes.forEach(box => {
+      box.disabled = !!covered && !covered.includes(box.value);
+      box.checked = covered ? covered.includes(box.value) : !id && box.value === state.day;
+    });
+    replace.checked = !!covered;
+  };
+  pick.addEventListener('change', preset);
+  preset();
   modal({
     title: 'Apply template',
     submit: 'Apply',
@@ -31,26 +50,31 @@ export function applyTemplate(id, refresh) {
   });
 }
 
+const withoutIds = list => list.map(({ id, ...bell }) => bell);
+
 function createTemplate(refresh) {
+  const filled = DAYS.filter(d => state.data.schedules[d]?.length);
+  if (!filled.length) return toast('Add some bells first', true);
   const name = h('input', { type: 'text', required: true });
   const description = h('input', { type: 'text' });
-  const source = h('select', {}, DAYS.filter(d => state.data.schedules[d]?.length)
-    .map(d => h('option', { value: d }, `${title(d)} (${state.data.schedules[d].length} bells)`)));
-  if (!source.options.length) return toast('Add some bells first', true);
+  const source = h('select', {}, h('option', { value: 'week' }, 'The whole week'),
+    filled.map(d => h('option', { value: d }, `${title(d)} only (${state.data.schedules[d].length} bells)`)));
   modal({
     title: 'New template',
     submit: 'Create',
-    body: [field('Name', name), field('Description', description), field('Copy the bells from', source)],
+    body: [field('Name', name), field('Description', description), field('Save the bells of', source)],
     onSubmit: async () => {
-      const events = state.data.schedules[source.value].map(({ id, ...bell }) => bell);
-      await window.bell.addTemplate({ name: name.value.trim(), description: description.value.trim(), events, sourceDay: source.value, useCount: 0 });
+      const content = source.value === 'week'
+        ? { week: Object.fromEntries(filled.map(d => [d, withoutIds(state.data.schedules[d])])) }
+        : { events: withoutIds(state.data.schedules[source.value]) };
+      await window.bell.addTemplate({ name: name.value.trim(), description: description.value.trim(), ...content, useCount: 0 });
       await refresh();
     }
   });
 }
 
-function download({ name, description, events }) {
-  const blob = new Blob([JSON.stringify({ name, description, events, version: '1.0' }, null, 2)], { type: 'application/json' });
+function download({ name, description, events, week }) {
+  const blob = new Blob([JSON.stringify({ name, description, events, week, version: '2.0' }, null, 2)], { type: 'application/json' });
   const link = h('a', { href: URL.createObjectURL(blob), download: `template-${name.replace(/[^a-z0-9]/gi, '-')}.json` });
   link.click();
   URL.revokeObjectURL(link.href);
@@ -58,15 +82,9 @@ function download({ name, description, events }) {
 
 const isBells = list => Array.isArray(list) && list.every(x => x && x.name && /^\d{1,2}:\d{2}(:\d{2})?$/.test(x.time));
 // Times are sorted as text, so they need two-digit hours.
-const clean = events => events.map(({ id, ...bell }) => ({ ...bell, time: bell.time.replace(/^(\d):/, '0$1:') }));
+const clean = list => withoutIds(list).map(bell => ({ ...bell, time: bell.time.replace(/^(\d):/, '0$1:') }));
 
-async function save(templates, refresh) {
-  for (const template of templates) await window.bell.addTemplate({ ...template, useCount: 0 });
-  toast(templates.length === 1 ? `Imported “${templates[0].name}”` : `Imported ${templates.length} templates`);
-  await refresh();
-}
-
-// Accepts a one-day template, or a week timetable (one template per day).
+// Accepts a one-day template, a week template or a week timetable. Each file becomes one template.
 async function importTemplate(text, refresh) {
   let data;
   try {
@@ -74,25 +92,20 @@ async function importTemplate(text, refresh) {
   } catch {
     throw new Error('This file is not valid JSON');
   }
-  if (isBells(data?.events) && data.events.length) {
-    return save([{ name: data.name || 'Imported template', description: data.description || '', events: clean(data.events) }], refresh);
-  }
-  const days = Object.entries(data?.schedules || {}).filter(([, list]) => isBells(list) && list.length);
-  if (!days.length) throw new Error('No bells found. Choose a template or timetable file.');
-  modal({
-    title: 'This file holds a whole week',
-    body: [
-      h('p', {}, `Save its ${days.length} day lists as templates? Your timetable stays as it is.`),
-      h('p', { class: 'muted', style: 'margin-top:8px' }, 'To replace the timetable instead, cancel and use Settings → Import.')
-    ],
-    submit: 'Save as templates',
-    onSubmit: () => save(days.map(([day, list]) => ({
-      name: `${data.name || 'Imported'} – ${title(day)}`, description: `${list.length} bells`, events: clean(list)
-    })), refresh)
-  });
+  const days = DAYS.map(d => [d, (data?.week || data?.schedules)?.[d]]).filter(([, list]) => isBells(list) && list.length);
+  let content;
+  if (days.length) content = { week: Object.fromEntries(days.map(([d, list]) => [d, clean(list)])) };
+  else if (isBells(data?.events) && data.events.length) content = { events: clean(data.events) };
+  else throw new Error('No bells found. Choose a template or timetable file.');
+  const name = data.name || 'Imported template';
+  await window.bell.addTemplate({ name, description: data.description || '', ...content, useCount: 0 });
+  toast(`Imported “${name}”`);
+  await refresh();
 }
 
 export function renderTemplates(refresh) {
+  const templates = state.data.templates;
+  const selected = new Set();
   const picker = h('input', {
     type: 'file', accept: '.json', hidden: true,
     onchange: attempt(async e => {
@@ -102,31 +115,62 @@ export function renderTemplates(refresh) {
     })
   });
 
-  const card = template => h('section', { class: 'card' },
-    h('h2', {}, template.name),
-    h('div', { class: 'muted' }, template.description || `${template.events.length} bells`),
-    h('div', { class: 'muted' }, template.useCount ? `Applied ${template.useCount} time(s)` : 'Not used yet'),
-    h('div', { class: 'row', style: 'margin-top:12px' },
-      button('Apply', () => applyTemplate(template.id, refresh), { kind: 'primary' }),
-      button('View', () => modal({ title: template.name, body: summary(template.events) })),
-      h('span', { class: 'fill' }),
-      iconButton('copy', 'Duplicate', attempt(async () => {
-        const { id, createdAt, lastUsed, ...rest } = template;
-        await window.bell.addTemplate({ ...rest, name: `${template.name} (copy)`, useCount: 0 });
-        await refresh();
-      })),
-      button('Export', () => download(template)),
-      iconButton('trash', 'Delete', attempt(async () => {
-        if (!await confirmBox('Delete template', `Delete “${template.name}”?`)) return;
-        await window.bell.deleteTemplate(template.id);
-        await refresh();
-      }), 'danger')));
+  const remove = attempt(async list => {
+    const what = list.length === 1 ? `“${list[0].name}”` : `${list.length} templates`;
+    if (!await confirmBox('Delete templates', `Delete ${what}? Your timetable is not affected.`)) return;
+    for (const template of list) await window.bell.deleteTemplate(template.id);
+    await refresh();
+  });
+
+  const bulk = button('Delete selected', () => remove(templates.filter(t => selected.has(t.id))),
+    { kind: 'danger', glyph: 'trash', disabled: true });
+  const boxes = [];
+  const all = h('input', { type: 'checkbox', 'aria-label': 'Select all templates' });
+  const sync = () => {
+    bulk.disabled = !selected.size;
+    bulk.lastChild.textContent = selected.size ? `Delete selected (${selected.size})` : 'Delete selected';
+    all.checked = selected.size === templates.length;
+    all.indeterminate = selected.size > 0 && selected.size < templates.length;
+  };
+  all.addEventListener('change', () => {
+    boxes.forEach(box => { box.checked = all.checked; });
+    selected.clear();
+    if (all.checked) templates.forEach(t => selected.add(t.id));
+    sync();
+  });
+
+  const row = template => {
+    const box = h('input', {
+      type: 'checkbox', 'aria-label': `Select ${template.name}`,
+      onchange: e => { if (e.target.checked) selected.add(template.id); else selected.delete(template.id); sync(); }
+    });
+    boxes.push(box);
+    return h('tr', {},
+      h('td', { class: 'tight' }, box),
+      h('td', { class: 'wrap' }, h('strong', {}, template.name),
+        template.description && h('div', { class: 'muted' }, template.description)),
+      h('td', { class: 'tight' }, h('span', { class: 'chip' }, kind(template))),
+      h('td', { class: 'tight muted' }, `${bellCount(template)} bells`),
+      h('td', { class: 'tight' }, h('div', { class: 'row actions-row' },
+        button('Apply', () => applyTemplate(template.id, refresh)),
+        iconButton('eye', 'View bells', () => modal({ title: template.name, body: summary(template) })),
+        iconButton('copy', 'Duplicate', attempt(async () => {
+          const { id, createdAt, lastUsed, ...rest } = template;
+          await window.bell.addTemplate({ ...rest, name: `${template.name} (copy)`, useCount: 0 });
+          await refresh();
+        })),
+        iconButton('download', 'Export to file', () => download(template)),
+        iconButton('trash', 'Delete', () => remove([template]), 'danger'))));
+  };
 
   return h('div', { class: 'page' },
     h('div', { class: 'head' },
-      h('div', {}, h('h1', {}, 'Templates'), h('div', { class: 'muted' }, 'Save a day’s bells and reuse them on other days')),
-      h('div', { class: 'actions' }, button('Import', () => picker.click()), picker,
+      h('div', {}, h('h1', {}, 'Templates'), h('div', { class: 'muted' }, 'Save a day or a whole week and apply it later')),
+      h('div', { class: 'actions' }, templates.length ? bulk : null, button('Import', () => picker.click()), picker,
         button('New template', () => createTemplate(refresh), { kind: 'primary', glyph: 'plus' }))),
-    state.data.templates.length ? h('div', { class: 'grid' }, state.data.templates.map(card))
-      : h('section', { class: 'card' }, empty('No templates yet.')));
+    h('section', { class: 'card' }, templates.length
+      ? h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, all), ['Name', 'Covers', 'Bells', ''].map(t => h('th', {}, t)))),
+          h('tbody', {}, templates.map(row)))
+      : empty('No templates yet.')));
 }

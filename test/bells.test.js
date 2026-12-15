@@ -202,3 +202,12 @@ test('the sound library refuses paths outside its folder and will not overwrite 
   assert.deepStrictEqual(await library.add("Mary's ⧸ a.mp3", Buffer.from('y')), { exists: true });
   assert.deepStrictEqual(await library.files(), ["Mary's ⧸ a.mp3"]);
 });
+
+test('a week template restores each day its own bells and leaves other days alone', async () => {
+  const dm = new DataManager();
+  await dm.loadData();
+  dm.data.schedules = week({ tuesday: [bell('05:00:00', 'old')], friday: [bell('05:00:00', 'stays')] });
+  dm.data.templates = [{ id: 'w', name: 'Xmas', week: { monday: [bell('06:00:00', 'mon')], tuesday: [bell('07:00:00', 'tue')] } }];
+  assert.strictEqual(await dm.applyTemplate('w', ['monday', 'tuesday', 'friday'], { replace: true }), 2);
+  assert.deepStrictEqual(['monday', 'tuesday', 'friday'].map(d => dm.data.schedules[d][0].name), ['mon', 'tue', 'stays']);
+});

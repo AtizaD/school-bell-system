@@ -168,3 +168,5 @@ dialog footer { padding: 14px 24px 20px; display: flex; justify-content: flex-en
 .toast { background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 11px; box-shadow: var(--shadow); }
 .toast.error { background: var(--red); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.actions-row { gap: 4px; justify-content: flex-end; }
+.actions-row .btn:first-child { margin-right: 8px; }
