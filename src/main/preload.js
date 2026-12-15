@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('bell', {
   changePassword: call('auth-password'),
   restart: call('restart'),
   menu: call('menu-popup'),
+  checkUpdates: call('check-updates'),
   platform: process.platform,
   onNavigate: listen('navigate'),
   onBellStarted: listen('bell-started'),

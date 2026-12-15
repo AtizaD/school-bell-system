@@ -176,3 +176,8 @@ dialog footer { padding: 14px 24px 20px; display: flex; justify-content: flex-en
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .actions-row { gap: 4px; justify-content: flex-end; }
 .actions-row .btn:first-child { margin-right: 8px; }
+.page.narrow { max-width: 760px; }
+.guide { padding-left: 18px; display: grid; gap: 6px; }
+.selectable { user-select: text; }
+.about { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 32px; }
+.about .emblem { margin-bottom: 0; } .about h2 { font-size: 22px; }

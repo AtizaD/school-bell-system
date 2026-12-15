@@ -1,9 +1,8 @@
 const path = require('path');
-const { app, BrowserWindow, Menu, Tray, Notification, nativeImage, dialog, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, Notification, nativeImage, dialog } = require('electron');
 
 const ICON = path.join(__dirname, '../renderer/assets/icons/icon.png');
 const TRAY_ICON = path.join(__dirname, '../renderer/assets/icons/tray.png');
-const REPO = 'https://github.com/AtizaD/school-bell-system';
 
 // Everything the user sees outside the page: window, tray, menu and notices.
 class Shell {
@@ -140,24 +139,14 @@ class Shell {
         ...(this.actions.isDevelopment ? [{ role: 'reload' }, { role: 'toggleDevTools' }] : [])
       ] },
       { label: 'Help', submenu: [
+        { label: 'User guide', accelerator: 'F1', click: go('help:guide') },
+        { label: 'Contact support', click: go('help:support') },
         { label: 'Check for updates', click: () => this.actions.checkUpdates() },
-        { label: 'User guide', click: () => shell.openExternal(`${REPO}#readme`) },
-        { label: 'Report an issue', click: () => shell.openExternal(`${REPO}/issues`) },
-        { label: 'About', click: () => this.about() }
+        { type: 'separator' },
+        { label: 'About', click: go('help:about') }
       ] }
     ];
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-  }
-
-  about() {
-    const window = this.getWindow();
-    if (!window) return;
-    dialog.showMessageBox(window, {
-      type: 'info',
-      title: 'About',
-      message: `School Bell System ${app.getVersion()}`,
-      detail: `Electron ${process.versions.electron}\n© AtizaD, MIT License`
-    });
   }
 
   async confirmQuit() {

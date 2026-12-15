@@ -13,7 +13,7 @@ export const shortName = file => file
   .trim();
 export const byTime = list => [...(list || [])].sort((a, b) => a.time.localeCompare(b.time));
 
-export const state = { data: null, page: 'today', day: today() };
+export const state = { data: null, page: 'today', day: today(), helpTab: 'guide' };
 
 export function at(time, offset = 0) {
   const [hours, minutes, seconds] = time.split(':').map(Number);

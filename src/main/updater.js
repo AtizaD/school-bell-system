@@ -1,6 +1,5 @@
-const { app, dialog, shell } = require('electron');
+const { app, dialog } = require('electron');
 
-const RELEASES = 'https://github.com/AtizaD/school-bell-system/releases';
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
 
 function createUpdater({ isDevelopment, getWindow }) {
@@ -29,11 +28,10 @@ function createUpdater({ isDevelopment, getWindow }) {
         title: 'Update Available',
         message: `School Bell System ${info.version} is available`,
         detail: `You have ${app.getVersion()}.`,
-        buttons: ['Download', 'Later', 'Release Notes'],
+        buttons: ['Download', 'Later'],
         cancelId: 1
       });
       if (response === 0) autoUpdater.downloadUpdate();
-      if (response === 2) shell.openExternal(`${RELEASES}/tag/v${info.version}`);
     });
     autoUpdater.on('update-downloaded', async info => {
       const { response } = await ask({

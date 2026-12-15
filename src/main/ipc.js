@@ -99,6 +99,7 @@ function registerIpc(ctx) {
   handle('auth-activity', () => authManager.updateActivity());
   handle('auth-password', (current, next) => authManager.changePassword(current, next));
 
+  handle('check-updates', () => ctx.updater.check(true));
   handle('menu-popup', (label, x, y) => shell.popupMenu(label, x, y));
   handle('restart', () => {
     shell.quitting = true;

@@ -7,6 +7,7 @@ import { renderSounds } from './pages/sounds.js';
 import { renderTemplates } from './pages/templates.js';
 import { renderActivity } from './pages/activity.js';
 import { renderSettings } from './pages/settings.js';
+import { renderHelp } from './pages/help.js';
 
 const PAGES = {
   today: ['Today', renderToday],
@@ -14,7 +15,8 @@ const PAGES = {
   sounds: ['Sounds', renderSounds],
   templates: ['Templates', renderTemplates],
   activity: ['Activity', renderActivity],
-  settings: ['Settings', renderSettings]
+  settings: ['Settings', renderSettings],
+  help: ['Help', renderHelp]
 };
 
 const root = document.getElementById('root');
@@ -37,7 +39,9 @@ async function refresh() {
   }
 }
 
-function go(page) {
+function go(target) {
+  const [page, tab] = target.split(':');
+  if (tab) state.helpTab = tab;
   if (!unlocked || !PAGES[page]) return;
   stopPreview();
   state.page = page;
