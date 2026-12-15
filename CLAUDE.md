@@ -19,60 +19,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### Testing Audio
 - Use the "Audio Library" tab in the app to test individual audio files
-- Use the scheduler's test event functionality to test complete audio sequences
+- "Ring now" on a bell tests its whole audio sequence
 - Audio files are stored in the `audio/` directory
 
 ## Application Architecture
 
-### Main Process (src/main/)
-The application follows Electron's main/renderer process architecture:
+### Main process (`src/main/`)
+- `main.js` wires the modules together and owns the app lifecycle
+- `shell.js` window, tray, menu, auto-start, quit
+- `ipc.js` every channel the page may call (mirrored in `preload.js`)
+- `scheduler.js` one-second clock check against the live schedule, 2 minute catch-up
+- `bell-player.js` one bell at a time; `audio-window.js` + `src/audio-window/` play it
+- `data-manager.js` JSON data, ids, backups, templates, reset; `importer.js`, `backups.js`
+- `audio-library.js` sound folder; `data-dialogs.js` import/export; `updater.js`; `auth-manager.js`
 
-- **main.js** - Main application entry point and orchestrator
-  - Manages application lifecycle, system tray, and auto-updater
-  - Implements single-instance enforcement
-  - Handles window management and IPC communication
-  - Integrates all core modules (DataManager, AudioPlayer, Scheduler, AuthManager)
+### Interface (`src/renderer/`)
+Plain ES modules, one per screen in `js/pages/`. Build elements with `h()` from `js/ui.js`;
+never put names or file names into HTML strings. One stylesheet: `css/app.css`.
 
-- **scheduler.js** - Cron-based scheduling system using node-cron
-  - Manages weekly bell schedules with precise timing
-  - Handles event execution and audio sequence playback
-  - Provides next events cache and statistics
-
-- **audio-player.js** - Cross-platform audio playback system
-  - Platform-specific audio players (Windows Media Player, macOS afplay, Linux paplay)
-  - Handles audio sequences with repeat functionality
-  - Volume control and audio validation
-
-- **auth-manager.js** - Security and authentication system
-  - AES-256-GCM encryption with machine binding
-  - bcryptjs password hashing
-  - Session management with auto-logout
-  - Migration support for encryption format updates
-
-- **data-manager.js** - Data persistence and management
-  - JSON-based data storage with automatic backups
-  - Manages schedules, audio files, templates, settings, and logs
-  - Data validation and error recovery
-
-### Renderer Process (src/renderer/)
-- **index.html** - Main application UI with tabbed interface
-- **js/app.js** - Main renderer application logic and IPC communication
-- **js/schedule.js** - Weekly schedule management UI
-- **js/audio.js** - Audio library management and playback controls
-- **js/settings.js** - Application settings and configuration
-- **js/templates.js** - Schedule template creation and management
-
-### Key Features Implementation
-- **Authentication**: Machine-bound encrypted storage with bcryptjs hashing
-- **Scheduling**: node-cron with timezone support and event validation
-- **Audio Management**: Cross-platform audio playback with sequence support
-- **System Integration**: Auto-launch, system tray, and background operation
-- **Auto-Updates**: GitHub releases integration with electron-updater
-- **Data Management**: Export/import functionality with JSON storage
+### Tests
+`npm test` (no Electron needed)
 
 ### Dependencies
 - **Electron 37.1.0** - Desktop application framework
-- **node-cron** - Cron-based scheduling
 - **bcryptjs** - Password hashing (production-safe alternative to bcrypt)
 - **auto-launch** - System startup integration
 - **electron-updater** - Auto-update functionality

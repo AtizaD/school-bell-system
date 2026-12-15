@@ -276,105 +276,6 @@ class DataManager {
     return deletedEvent;
   }
 
-  getAudioFiles() {
-    return this.getData('audioFiles');
-  }
-  
-  async addAudioFile(audioFile) {
-    const audioFiles = this.getData('audioFiles');
-    
-    if (!audioFile.id) {
-      audioFile.id = this.generateId();
-    }
-    
-    audioFile.uploadedAt = new Date().toISOString();
-    audioFiles.push(audioFile);
-    
-    await this.saveData();
-    this.logActivitySafe('audio_file_added', `Added audio file "${audioFile.name}"`);
-    
-    return audioFile;
-  }
-  
-  async updateAudioFile(audioId, updates) {
-    const audioFiles = this.getData('audioFiles');
-    const audioIndex = audioFiles.findIndex(a => a.id === audioId);
-    
-    if (audioIndex === -1) {
-      throw new Error(`Audio file ${audioId} not found`);
-    }
-    
-    // Keep the original ID and creation timestamp
-    const originalId = audioFiles[audioIndex].id;
-    const originalCreatedAt = audioFiles[audioIndex].createdAt || audioFiles[audioIndex].uploadedAt;
-    
-    // Update the audio file data
-    audioFiles[audioIndex] = {
-      ...audioFiles[audioIndex],
-      ...updates,
-      id: originalId,
-      createdAt: originalCreatedAt,
-      updatedAt: new Date().toISOString()
-    };
-    
-    await this.saveData();
-    this.logActivitySafe('audio_file_updated', `Updated audio file "${audioFiles[audioIndex].name}"`);
-    
-    return audioFiles[audioIndex];
-  }
-
-  async deleteAudioFile(audioId) {
-    const audioFiles = this.getData('audioFiles');
-    const audioIndex = audioFiles.findIndex(a => a.id === audioId);
-    
-    if (audioIndex === -1) {
-      throw new Error(`Audio file ${audioId} not found`);
-    }
-    
-    const deletedAudio = audioFiles.splice(audioIndex, 1)[0];
-    
-    await this.saveData();
-    this.logActivitySafe('audio_file_deleted', `Deleted audio file "${deletedAudio.name}"`);
-    
-    return deletedAudio;
-  }
-
-  getTemplates() {
-    return this.getData('templates');
-  }
-  
-  async addTemplate(template) {
-    const templates = this.getData('templates');
-    
-    if (!template.id) {
-      template.id = this.generateId();
-    }
-    
-    template.createdAt = new Date().toISOString();
-    templates.push(template);
-    
-    await this.saveData();
-    this.logActivitySafe('template_added', `Added template "${template.name}"`);
-    
-    return template;
-  }
-  
-  async deleteTemplate(templateId) {
-    const templates = this.getData('templates');
-    const templateIndex = templates.findIndex(t => t.id === templateId);
-    
-    if (templateIndex === -1) {
-      throw new Error(`Template ${templateId} not found`);
-    }
-    
-    const deletedTemplate = templates.splice(templateIndex, 1)[0];
-    
-    await this.saveData();
-    this.logActivitySafe('template_deleted', `Deleted template "${deletedTemplate.name}"`);
-    
-    return deletedTemplate;
-  }
-
   /**
    * Template Management Methods
    */
@@ -441,6 +342,39 @@ class DataManager {
     this.logActivitySafe('template_deleted', `Deleted template "${deletedTemplate.name}"`);
     
     return deletedTemplate;
+  }
+
+  async applyTemplate(templateId, days, { replace = false, enable = true } = {}) {
+    const template = this.getTemplates().find(t => t.id === templateId);
+    if (!template) throw new Error('Template not found');
+    const schedules = this.getData('schedules');
+    const now = new Date().toISOString();
+    for (const day of days) {
+      const added = (template.events || []).map(event => ({
+        ...event,
+        id: this.generateId(),
+        enabled: enable ? true : event.enabled !== false,
+        createdAt: now,
+        updatedAt: now
+      }));
+      schedules[day] = [...(replace ? [] : schedules[day] || []), ...added]
+        .sort((a, b) => a.time.localeCompare(b.time));
+    }
+    template.useCount = (template.useCount || 0) + 1;
+    template.lastUsed = now;
+    this.logActivitySafe('template_applied', `Applied "${template.name}" to ${days.join(', ')}`);
+    await this.saveData();
+    return (template.events || []).length;
+  }
+
+  // Clears schedules, templates, logs and settings. Audio files stay; a backup is written first.
+  async reset() {
+    await writeBackup(this.backupFolder, 'before-reset', JSON.stringify(this.data, null, 2), 10);
+    const { audioPath } = this.getSettings();
+    const fresh = JSON.parse(JSON.stringify(this.defaultData));
+    this.data = { ...fresh, audioFiles: this.data.audioFiles, settings: { ...fresh.settings, audioPath } };
+    this.logActivitySafe('data_reset', 'Data reset to defaults');
+    await this.saveData();
   }
 
   getSettings() {

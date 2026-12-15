@@ -172,3 +172,33 @@ test('a damaged data file is recovered from the backup', async () => {
   assert.strictEqual(dm.data.schedules.monday[0].name, 'kept');
   assert.ok(fs.existsSync(`${dm.dataPath}.damaged`));
 });
+
+test('applying a template gives fresh ids; reset keeps the audio folder and backs up', async () => {
+  const dm = new DataManager();
+  await dm.loadData();
+  dm.data.schedules = week({ monday: [bell('06:00:00', 'a', ['a.mp3'], { id: 'x' })] });
+  dm.data.templates = [{ id: 't', name: 'T', events: [bell('07:00:00', 'b', ['a.mp3'], { enabled: false })] }];
+  const audioPath = dm.data.settings.audioPath;
+  await dm.applyTemplate('t', ['monday', 'tuesday']);
+  assert.deepStrictEqual(dm.data.schedules.monday.map(e => e.name), ['a', 'b']);
+  assert.notStrictEqual(dm.data.schedules.monday[1].id, dm.data.schedules.tuesday[0].id);
+  assert.strictEqual(dm.data.schedules.tuesday[0].enabled, true);
+  await dm.applyTemplate('t', ['monday'], { replace: true, enable: false });
+  assert.deepStrictEqual(dm.data.schedules.monday.map(e => [e.name, e.enabled]), [['b', false]]);
+  await dm.reset();
+  assert.strictEqual(dm.data.schedules.tuesday.length, 0);
+  assert.strictEqual(dm.data.settings.audioPath, audioPath);
+  assert.ok(fs.readdirSync(dm.backupFolder).some(f => f.startsWith('before-reset')));
+});
+
+test('the sound library refuses paths outside its folder and will not overwrite silently', async () => {
+  const AudioLibrary = require('../src/main/audio-library');
+  const folder = fs.mkdtempSync(path.join(tmp, 'lib-'));
+  const dm = { getSettings: () => ({ audioPath: folder }), data: {}, logActivitySafe() {}, saveData: async () => {} };
+  const library = new AudioLibrary(dm);
+  await assert.rejects(library.add('../out.mp3', Buffer.from('x')));
+  await assert.rejects(library.add('notes.txt', Buffer.from('x')));
+  assert.deepStrictEqual(await library.add("Mary's ⧸ a.mp3", Buffer.from('x')), { added: true });
+  assert.deepStrictEqual(await library.add("Mary's ⧸ a.mp3", Buffer.from('y')), { exists: true });
+  assert.deepStrictEqual(await library.files(), ["Mary's ⧸ a.mp3"]);
+});
